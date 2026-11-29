@@ -1,7 +1,9 @@
-import liveSnapshot from './liveSnapshot.json'
 import historySnapshots from './history/512400-snapshots.json'
 import { buildDataFreshness, describeMarketStatus } from '../analysis/snapshotHealth'
 
+const snapshots = import.meta.glob('./liveSnapshot.json', { eager: true, import: 'default' })
+const liveSnapshot = snapshots['./liveSnapshot.json'] ?? {}
+const snapshotMode = liveSnapshot.meta?.mode ?? (Object.keys(liveSnapshot).length ? 'seed' : 'missing')
 const quoteSnapshot = liveSnapshot.quote ?? {}
 const navSnapshot = liveSnapshot.nav ?? {}
 const estimateSnapshot = liveSnapshot.estimate ?? {}
@@ -113,15 +115,15 @@ export const etfProfile = {
   custodian: '工商银行',
   fundManager: '崔蕾',
   inceptionDate: '2017-08-03',
-  latestTradeDate: quoteSnapshot.tradeDate ?? '2026-04-30',
-  latestNavDate: navSnapshot.date ?? '2026-04-30',
+  latestTradeDate: quoteSnapshot.tradeDate,
+  latestNavDate: navSnapshot.date,
   marketStatus: describeMarketStatus({
     quoteTradeDate: quoteSnapshot.tradeDate,
     statusCode: quoteSnapshot.statusCode,
   }),
-  price: quoteSnapshot.price ?? 2.119,
-  previousClose: quoteSnapshot.previousClose ?? 2.14,
-  nav: navSnapshot.unit ?? 2.117,
+  price: quoteSnapshot.price,
+  previousClose: quoteSnapshot.previousClose,
+  nav: navSnapshot.unit,
   q1Nav: 1.9777,
   q1Return: 0.0265,
   q1BenchmarkReturn: 0.0293,
@@ -156,7 +158,7 @@ export const etfProfile = {
   performance: performanceSnapshot,
   liveSnapshot: {
     generatedAt: liveSnapshot.meta?.generatedAt,
-    mode: liveSnapshot.meta?.mode ?? 'seed',
+    mode: snapshotMode,
     sources: liveSnapshot.meta?.sources ?? [],
     sourceHealth: sourceHealthSnapshot,
     dataFreshness,

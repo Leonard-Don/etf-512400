@@ -74,7 +74,7 @@ function providerBadgeFor(status, ageDays) {
   if (status === 'failed') return '失败'
   if (status === 'fallback') return '缓存'
   if (ageDays !== null && ageDays > STALE_SNAPSHOT_DAYS) return '过旧'
-  if (status === 'runtime') return '实时'
+  if (status === 'runtime') return '已获取'
   return '正常'
 }
 
@@ -88,7 +88,8 @@ function providerRoleLabel(role) {
 
 function ageTextFor(ageDays) {
   if (ageDays === null) return '新鲜度未知'
-  if (ageDays <= 0) return '今日数据'
+  if (ageDays === 0) return '最近数据'
+  if (ageDays < 0) return '日期待确认'
   if (ageDays === 1) return '上一交易日'
   return `滞后 ${ageDays} 天`
 }
@@ -97,7 +98,7 @@ function providerStatusTextFor(status, ageDays) {
   if (status === 'failed') return '失败无缓存'
   if (status === 'fallback') return '缓存兜底'
   if (ageDays !== null && ageDays > STALE_SNAPSHOT_DAYS) return '源数据过旧'
-  if (status === 'runtime') return '运行时实时'
+  if (status === 'runtime') return '运行时获取'
   return '快照可用'
 }
 
@@ -180,7 +181,7 @@ export function buildProviderFreshnessRegistry({
         (providers.reduce((sum, provider) => sum + provider.coverageRatio, 0) / providers.length) *
           100,
       )
-    : 100
+    : null
   const failedRequired = providers.filter((provider) => provider.required && !provider.ok)
   const staleProviders = providers.filter(
     (provider) => provider.ageDays !== null && provider.ageDays > STALE_SNAPSHOT_DAYS,
@@ -238,10 +239,14 @@ export function buildProviderFreshnessRegistry({
         ),
       },
     },
-    actionItems: actionItems.length ? actionItems : ['数据源可用于当前信号，继续按计划刷新'],
+    actionItems: providers.length === 0
+      ? ['暂无数据源记录，刷新或恢复本地快照']
+      : actionItems.length ? actionItems : ['数据源可用于当前信号，继续按计划刷新'],
     summary: `核心源 ${coreProviders.length} 个，辅助源 ${auxiliaryProviders.length} 个，缓存 ${cacheProviders.length} 个，失败 ${failedProviders.length} 个`,
     stalenessBadge:
-      failedRequired.length > 0
+      providers.length === 0
+        ? '无数据'
+        : failedRequired.length > 0
         ? '核心降级'
         : staleProviders.length > 0 || (snapshotAgeDays ?? 0) > STALE_SNAPSHOT_DAYS
           ? '过旧'
@@ -251,17 +256,18 @@ export function buildProviderFreshnessRegistry({
   }
 }
 
-export function describeMarketStatus({ quoteTradeDate, statusCode, now = new Date() }) {
+export function describeMarketStatus({ quoteTradeDate, statusCode, cached = false, now = new Date() }) {
   if (!quoteTradeDate) return '行情日期未知'
 
   const today = shanghaiDateString(now)
   const tradeGap = tradingDayGap(quoteTradeDate, today)
 
   if (tradeGap === null) return `行情日 ${quoteTradeDate}`
-  if (tradeGap <= 0) {
+  if (quoteTradeDate === today) {
+    if (cached) return `缓存行情 · ${quoteTradeDate}`
     return statusCode === 0 ? '今日行情待确认' : '今日行情已接入'
   }
-  if (tradeGap === 1) return '行情停留在上一交易日'
+  if (tradeGap === 0 || tradeGap === 1) return `行情停留在上一交易日 · ${quoteTradeDate}`
   return `行情停留在 ${quoteTradeDate}`
 }
 
@@ -291,7 +297,11 @@ export function buildDataFreshness({
   let status = 'fresh'
   let summary = '数据已刷新'
 
-  if (requiredFailures.length > 0) {
+  if (sourceHealth.length === 0 && !quoteTradeDate && !navDate) {
+    tone = 'warning'
+    status = 'missing'
+    summary = '暂无行情快照'
+  } else if (requiredFailures.length > 0) {
     tone = 'danger'
     status = 'degraded'
     summary = `核心源降级 ${requiredFailures.length} 个`

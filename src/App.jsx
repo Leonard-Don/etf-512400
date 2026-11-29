@@ -37,7 +37,7 @@ import { buildTradingQualityProfile } from './analysis/tradingQuality.js'
 import { buildTrendProfile } from './analysis/trend.js'
 import {
   calculateDailyChange,
-  calculatePremium,
+  calculateDatedPremium,
   groupHoldingsByBasket,
   sumWeights,
 } from './analysis/fundamentals.js'
@@ -75,37 +75,37 @@ import './App.css'
 const realtimeEndpoints = [
   {
     id: 'local-quote',
-    label: '本地盘口实时',
+    label: '本地盘口',
     url: LOCAL_REALTIME_QUOTE_URL,
     parse: parseRealtimeQuote,
   },
   {
     id: 'local-kline',
-    label: '本地K线实时',
+    label: '本地日 K 线',
     url: LOCAL_REALTIME_KLINE_URL,
     parse: parseRealtimeKline,
   },
   {
     id: 'local-tencent',
-    label: '本地腾讯实时',
+    label: '本地腾讯行情',
     url: LOCAL_REALTIME_TENCENT_URL,
     parse: parseRealtimeTencent,
   },
   {
     id: 'quote',
-    label: '盘口实时',
+    label: '东方财富盘口',
     url: REALTIME_QUOTE_URL,
     parse: parseRealtimeQuote,
   },
   {
     id: 'kline',
-    label: '当日K线实时',
+    label: '东方财富日 K 线',
     url: REALTIME_KLINE_URL,
     parse: parseRealtimeKline,
   },
   {
     id: 'tencent',
-    label: '腾讯实时',
+    label: '腾讯行情',
     url: REALTIME_TENCENT_URL,
     parse: parseRealtimeTencent,
   },
@@ -146,6 +146,24 @@ function getVolImpactTone(value) {
 }
 
 function App() {
+  if (etfProfile.liveSnapshot.mode === 'missing') {
+    return (
+      <main className="app-shell">
+        <section className="data-alert warning" aria-labelledby="snapshot-missing-title">
+          <ShieldAlert size={18} />
+          <div>
+            <h1 id="snapshot-missing-title">研究快照缺失</h1>
+            <p>在项目目录运行 <code>npm run refresh:data</code> 生成快照。静态部署需要重新构建和发布。</p>
+            <button type="button" onClick={() => window.location.reload()}>重新加载</button>
+          </div>
+        </section>
+      </main>
+    )
+  }
+  return <ResearchDashboard />
+}
+
+function ResearchDashboard() {
   const [scenario, setScenario] = useState('base')
   const [riskBudget, setRiskBudget] = useState(48)
   const [refreshNote, setRefreshNote] = useState('')
@@ -164,26 +182,26 @@ function App() {
     [],
   )
   const activeQuote = realtimeState.quote ?? snapshotQuote
-  const activePrice = activeQuote.price ?? etfProfile.price
-  const activePreviousClose = activeQuote.previousClose ?? etfProfile.previousClose
+  const activePrice = activeQuote.price
+  const activePreviousClose = activeQuote.previousClose
   const useEstimatedNav =
     Number.isFinite(etfProfile.estimate?.value) &&
+    etfProfile.estimate.value > 0 &&
     etfProfile.estimate?.date &&
     activeQuote.tradeDate &&
-    etfProfile.estimate.date === activeQuote.tradeDate
+    etfProfile.estimate.date === activeQuote.tradeDate &&
+    (etfProfile.latestNavDate !== activeQuote.tradeDate || !Number.isFinite(etfProfile.nav) || etfProfile.nav <= 0)
   const valuationNav = useEstimatedNav ? etfProfile.estimate.value : etfProfile.nav
+  const valuationNavDate = useEstimatedNav ? etfProfile.estimate.date : etfProfile.latestNavDate
   const valuationNavLabel = useEstimatedNav ? '估算净值' : '单位净值'
   const valuationNavTime = useEstimatedNav
     ? etfProfile.estimate.time ?? etfProfile.estimate.date
     : etfProfile.latestNavDate
-  const quoteForAnalysis = useMemo(
-    () => ({
-      ...etfProfile.quote,
-      ...activeQuote,
-    }),
-    [activeQuote],
-  )
-  const premium = calculatePremium(activePrice, valuationNav)
+  const quoteForAnalysis = activeQuote
+  const premium = calculateDatedPremium(activePrice, activeQuote.tradeDate, valuationNav, valuationNavDate)
+  const premiumAvailability = activeQuote.tradeDate && valuationNavDate && activeQuote.tradeDate !== valuationNavDate
+    ? '价格和净值日期不同，暂停计算折溢价'
+    : '缺少同日价格或净值，暂无折溢价'
   const dailyChange = calculateDailyChange(activePrice, activePreviousClose)
   const topWeight = sumWeights(holdings)
   const basketGroups = groupHoldingsByBasket(holdings)
@@ -195,7 +213,7 @@ function App() {
         if (realtimeState.status === 'success') {
           return {
             ...source,
-            label: '实时ETF行情',
+            label: 'ETF行情接口',
             ok: true,
             fallback: false,
             runtime: true,
@@ -206,49 +224,48 @@ function App() {
         if (realtimeState.status === 'error') {
           return {
             ...source,
-            label: '实时ETF行情',
+            label: 'ETF行情接口',
             ok: false,
-            fallback: true,
+            fallback: Number.isFinite(activePrice),
             runtime: true,
+            fetchedAt: realtimeState.lastUpdated ?? source.fetchedAt,
             error: realtimeState.error ?? source.error,
           }
         }
         return source
       }),
-    [realtimeState.error, realtimeState.lastUpdated, realtimeState.status],
+    [activePrice, realtimeState.error, realtimeState.lastUpdated, realtimeState.status],
   )
   const dataFreshness = useMemo(
     () =>
       buildDataFreshness({
-        snapshotGeneratedAt: realtimeState.lastUpdated ?? etfProfile.liveSnapshot.generatedAt,
+        snapshotGeneratedAt: etfProfile.liveSnapshot.generatedAt,
         quoteTradeDate: activeQuote.tradeDate,
-        navDate: useEstimatedNav ? etfProfile.estimate.date : etfProfile.latestNavDate,
+        navDate: valuationNavDate,
         sourceHealth,
       }),
     [
       activeQuote.tradeDate,
-      realtimeState.lastUpdated,
       sourceHealth,
-      useEstimatedNav,
+      valuationNavDate,
     ],
   )
   const degradedSources = sourceHealth.filter((source) => source.ok === false)
   const realtimeStatusLabel =
     realtimeState.status === 'success'
-      ? `${realtimeState.quote?.runtimeSourceLabel ?? '实时'} ${formatSnapshotTime(realtimeState.lastUpdated)}`
+      ? `${realtimeState.quote.runtimeSourceLabel} · ${formatSnapshotTime(realtimeState.lastUpdated)} 获取`
       : realtimeState.status === 'loading' || realtimeState.status === 'refreshing'
-        ? '实时连接中'
+        ? '正在获取报价'
         : realtimeState.status === 'error'
-          ? '实时源降级'
-          : '实时待连接'
+          ? realtimeState.quote ? '连接失败 · 沿用最后成功报价' : '连接失败 · 使用研究快照'
+          : '等待获取报价'
   const marketStatus = describeMarketStatus({
     quoteTradeDate: activeQuote.tradeDate,
     statusCode: activeQuote.statusCode,
+    cached: realtimeState.status !== 'success',
   })
   const snapshotStatusLabel =
-    realtimeState.status === 'success'
-      ? '运行时实时'
-      : etfProfile.liveSnapshot.mode === 'degraded'
+    etfProfile.liveSnapshot.mode === 'degraded'
       ? '降级缓存'
       : etfProfile.liveSnapshot.mode === 'partial'
       ? '部分刷新'
@@ -297,11 +314,11 @@ function App() {
         etfKlines,
         benchmarkKlines,
         navSeries,
-        price: activePrice,
-        nav: valuationNav,
+        quoteDate: activeQuote.tradeDate ?? null,
+        currentPremium: premium,
         quote: quoteForAnalysis,
       }),
-    [activePrice, quoteForAnalysis, valuationNav],
+    [activeQuote.tradeDate, premium, quoteForAnalysis],
   )
   const primaryDecision = useMemo(
     () =>
@@ -323,7 +340,7 @@ function App() {
   )
   const benchmarkStrategy = backtestStrategies.find((strategy) => strategy.id === 'buyHold')
 
-  const stressedPrice = activePrice * (1 + scenarioState.priceShock)
+  const stressedPrice = Number.isFinite(activePrice) ? activePrice * (1 + scenarioState.priceShock) : null
   const stressedVol = riskMetrics.annualVolatility + scenarioState.volShock
 
   return (
@@ -345,23 +362,12 @@ function App() {
             aria-label="数据来源说明"
             title="数据来源说明"
             onClick={() => {
-              const stamp =
-                realtimeState.status === 'success'
-                  ? formatSnapshotTime(realtimeState.lastUpdated)
-                  : etfProfile.liveSnapshot.mode === 'refreshed' ||
-                      etfProfile.liveSnapshot.mode === 'partial' ||
-                      etfProfile.liveSnapshot.mode === 'degraded'
-                    ? formatSnapshotTime(etfProfile.liveSnapshot.generatedAt)
-                    : '种子数据'
               const degradeNote = degradedSources.length
                 ? `；降级源：${degradedSources.map((source) => source.label).join('、')}`
                 : ''
-              const quoteNote =
-                realtimeState.status === 'success'
-                  ? `实时行情：${activeQuote.tradeTime ?? activeQuote.tradeDate}`
-                  : '实时行情：暂用快照缓存'
+              const quoteNote = `行情日期 ${activeQuote.tradeDate ?? '未知'}，${realtimeStatusLabel}`
               setRefreshNote(
-                `当前口径：${stamp}，${quoteNote}，${dataFreshness.summary}${degradeNote}。`,
+                `${quoteNote}，${snapshotLabel}，${dataFreshness.summary}${degradeNote}。`,
               )
             }}
           >
@@ -406,9 +412,9 @@ function App() {
       </ErrorBoundary>
 
       <section className="metric-grid secondary-metrics" aria-label="ETF辅助指标">
-        <MetricCard label="实时价格" value={activePrice.toFixed(3)} helper={activeQuote.tradeTime ?? activeQuote.tradeDate} icon={Target} />
-        <MetricCard label={valuationNavLabel} value={valuationNav.toFixed(4)} helper={`${valuationNavTime} · 折溢价 ${formatSignedPercent(premium)}`} icon={Activity} />
-        <MetricCard label="日涨跌" value={formatSignedPercent(dailyChange)} helper={`前收 ${activePreviousClose.toFixed(3)}`} icon={TrendingUp} tone={dailyChange < 0 ? 'down' : 'up'} />
+        <MetricCard label="行情价格" value={formatNumber(activePrice, 3)} helper={`行情 ${activeQuote.tradeTime ?? activeQuote.tradeDate ?? '日期未知'}`} icon={Target} />
+        <MetricCard label={valuationNavLabel} value={formatNumber(valuationNav, 4)} helper={`${valuationNavTime ?? '净值日期未知'} · ${premium === null ? premiumAvailability : `折溢价 ${formatSignedPercent(premium)}`}`} icon={Activity} />
+        <MetricCard label="日涨跌" value={formatSignedPercent(Number.isFinite(activePreviousClose) && Number.isFinite(activePrice) ? dailyChange : null)} helper={`前收 ${formatNumber(activePreviousClose, 3)}`} icon={TrendingUp} tone={dailyChange < 0 ? 'down' : 'up'} />
         <MetricCard label="成交额" value={formatCnyAmount(quoteForAnalysis.amountCny)} helper={`换手 ${formatPercent(quoteForAnalysis.turnoverRate ?? 0)}`} icon={BarChart3} />
         <MetricCard label="主仓位" value={formatPercent(primaryDecision.exposure, 0)} helper={`${primaryDecision.source} / ${primaryDecision.rule}`} icon={Gauge} />
         <MetricCard label="基金规模" value={`${formatNumber(etfProfile.netAssets, 2)}亿`} helper={`${formatNumber(etfProfile.shares, 2)}亿份`} icon={Database} />
@@ -471,7 +477,7 @@ function App() {
             </div>
             <div>
               <span>情景价格</span>
-              <strong>{stressedPrice.toFixed(3)}</strong>
+              <strong>{formatNumber(stressedPrice, 3)}</strong>
             </div>
             <div>
               <span>年化波动</span>
@@ -551,11 +557,19 @@ function App() {
               <strong>{snapshotStatusLabel}</strong>
             </div>
             <div>
-              <span>实时行情</span>
+              <span>行情接口</span>
               <strong>{realtimeStatusLabel}</strong>
             </div>
             <div>
-              <span>刷新时间</span>
+              <span>行情交易日</span>
+              <strong>{activeQuote.tradeDate ?? '未知'}</strong>
+            </div>
+            <div>
+              <span>最近成功获取报价</span>
+              <strong>{formatSnapshotTime(realtimeState.lastUpdated)}</strong>
+            </div>
+            <div>
+              <span>研究快照生成时间</span>
               <strong>{formatSnapshotTime(etfProfile.liveSnapshot.generatedAt)}</strong>
             </div>
             <div>
@@ -572,7 +586,7 @@ function App() {
             </div>
             <div>
               <span>数据源覆盖</span>
-              <strong>{dataFreshness.coverageScore}%</strong>
+              <strong>{dataFreshness.coverageScore === null ? '暂无' : `${dataFreshness.coverageScore}%`}</strong>
             </div>
             <div>
               <span>新鲜度徽章</span>

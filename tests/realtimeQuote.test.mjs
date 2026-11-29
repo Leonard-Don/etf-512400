@@ -124,7 +124,7 @@ test('parseRealtimeQuote 拒绝缺失证券代码的载荷', () => {
   )
 })
 
-test('parseRealtimeKline 使用当日 K 线作为浏览器实时兜底', () => {
+test('parseRealtimeKline 记录 K 线交易日，且不把抓取时间当成行情时间', () => {
   const quote = parseRealtimeKline(
     {
       rc: 0,
@@ -137,13 +137,12 @@ test('parseRealtimeKline 使用当日 K 线作为浏览器实时兜底', () => {
         klines: ['2026-05-06,2.134,2.197,2.199,2.114,6277464,1357180173.000,4.01,3.68,0.078,4.75'],
       },
     },
-    new Date('2026-05-06T06:45:02Z'),
   )
 
   assert.equal(quote.code, '512400')
   assert.equal(quote.name, '有色金属ETF南方')
   assert.equal(quote.tradeDate, '2026-05-06')
-  assert.equal(quote.tradeTime, '2026-05-06 14:45:02')
+  assert.equal(quote.tradeTime, null)
   assert.equal(quote.price, 2.197)
   assert.equal(quote.previousClose, 2.119)
   assert.equal(quote.change, 0.078)

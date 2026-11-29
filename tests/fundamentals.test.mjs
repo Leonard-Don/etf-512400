@@ -2,8 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   calculatePremium,
+  calculateDatedPremium,
   calculateDailyChange,
 } from '../src/analysis/fundamentals.js'
+
+test('折溢价只使用同日有效价格和净值，保留真实零值', () => {
+  assert.equal(calculateDatedPremium(1.31, '2026-11-27', 2.0945, '2026-05-26'), null)
+  assert.equal(calculateDatedPremium(2.1, null, 2.1, null), null)
+  assert.equal(calculateDatedPremium(2.1, '2026-05-26', 0, '2026-05-26'), null)
+  assert.equal(calculateDatedPremium(2.1, '2026-05-26', 2.1, '2026-05-26'), 0)
+})
 
 test('calculatePremium/calculateDailyChange: 非有限/缺失 price 必须回退到 0 而非把 null 隐式 coerce 成 -1', () => {
   // App.jsx 顶部 const activePrice = activeQuote.price ?? etfProfile.price，两层兜底之后

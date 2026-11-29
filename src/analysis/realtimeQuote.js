@@ -127,7 +127,7 @@ export function parseRealtimeQuote(payloadOrText) {
   }
 }
 
-export function parseRealtimeKline(payloadOrText, fetchedAt = new Date()) {
+export function parseRealtimeKline(payloadOrText) {
   const payload =
     typeof payloadOrText === 'string' ? JSON.parse(payloadOrText) : payloadOrText
 
@@ -152,8 +152,6 @@ export function parseRealtimeKline(payloadOrText, fetchedAt = new Date()) {
   ] = line.split(',')
   const price = positiveNumberFromKline(close)
   const previousClose = positiveNumberFromKline(data.preKPrice)
-  const fetchedClock = shanghaiDateTimeFromDate(fetchedAt)
-
   if (!data.code || !tradeDate || price === null || previousClose === null) {
     throw new Error('Realtime kline missing code, date, price, or previous close')
   }
@@ -162,7 +160,7 @@ export function parseRealtimeKline(payloadOrText, fetchedAt = new Date()) {
     code: data.code,
     name: data.name,
     tradeDate,
-    tradeTime: fetchedClock.time,
+    tradeTime: null,
     price,
     previousClose,
     open: numberFromKline(open),

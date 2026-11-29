@@ -1,6 +1,8 @@
 // 把 snapshotHistory 数组里的原始快照记录归一化成回放面板用的固定字段：
 // date / quote / premium / signal / decision / exposure / risk。归一化只做读路径，不改写源文件。
 
+import { calculateDatedPremium } from './fundamentals.js'
+
 const HIGH_RISK_THRESHOLD = 80
 const POSITIVE_TREND_THRESHOLD = 60
 const VETO_PREMIUM = 0.008
@@ -109,7 +111,7 @@ export function normalizeHistorySnapshot(record) {
   if (!record.tradeDate) return null
 
   const signal = buildSignalAggregate(record.drivers)
-  const premium = Number.isFinite(record.premium) ? record.premium : null
+  const premium = calculateDatedPremium(record.price, record.tradeDate, record.nav, record.navDate)
   const decision = buildDecision(premium, signal)
   const risk = buildRisk(record.drivers, signal)
 
@@ -119,6 +121,7 @@ export function normalizeHistorySnapshot(record) {
     quote: {
       price: finiteOrNull(record.price),
       nav: finiteOrNull(record.nav),
+      navDate: record.navDate ?? null,
       changePercent: finiteOrNull(record.changePercent),
       amountCny: finiteOrNull(record.amountCny),
       turnoverRate: finiteOrNull(record.turnoverRate),

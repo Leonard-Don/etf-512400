@@ -35,6 +35,21 @@ function navFromKlines(klines, multiplier = 1) {
   }))
 }
 
+test('有历史样本但当日报价和净值不可比时，不用历史折溢价补当前值', () => {
+  const klines = syntheticSeries(30, () => 2.1)
+  const result = buildTradingQualityProfile({
+    etfKlines: klines,
+    benchmarkKlines: klines,
+    navSeries: navFromKlines(klines, 1.01),
+    quoteDate: '2026-11-27',
+    currentPremium: null,
+  })
+  assert.equal(result.premium.currentPremium, null)
+  assert.equal(result.premium.score, null)
+  assert.equal(result.premium.sampleSize, 30)
+  assert.ok(Number.isFinite(result.premium.average20))
+})
+
 test('ETF 跟踪基准时跟踪偏离接近 0、状态为"跟踪稳"', () => {
   // 让 etf 和 benchmark 几乎完全一致
   const benchmark = syntheticSeries(140, (i) => 100 * 1.0005 ** i)

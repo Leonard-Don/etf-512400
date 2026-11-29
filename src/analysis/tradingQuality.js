@@ -191,7 +191,7 @@ function buildTrackingQuality({ etfKlines, benchmarkKlines, navSeries }) {
   }
 }
 
-function buildPremiumTemperature({ etfKlines, navSeries, price, nav }) {
+function buildPremiumTemperature({ etfKlines, navSeries, price, nav, quoteDate, currentPremium }) {
   const etf = cleanKlines(etfKlines)
   const navByDate = new Map(cleanNavSeries(navSeries).map((item) => [item.date, item.unit]))
   const premiumSeries = etf
@@ -200,28 +200,33 @@ function buildPremiumTemperature({ etfKlines, navSeries, price, nav }) {
       return navUnit > 0 ? { date: item.date, premium: item.close / navUnit - 1 } : null
     })
     .filter(Boolean)
-  const currentPremium =
-    Number.isFinite(price) && Number.isFinite(nav) && nav > 0
+  // 调用方提供行情日期时，由调用方校验价格和净值的日期。历史样本仅用于统计。
+  const hasDatedQuote = quoteDate !== undefined
+  const premium = hasDatedQuote
+    ? currentPremium
+    : Number.isFinite(price) && Number.isFinite(nav) && nav > 0
       ? price / nav - 1
       : premiumSeries.at(-1)?.premium ?? null
-  const latestDate = etf.at(-1)?.date ?? 'current'
-  const mergedSeries = premiumSeries.filter((item) => item.date !== latestDate)
+  const latestDate = hasDatedQuote ? quoteDate : etf.at(-1)?.date ?? 'current'
+  const mergedSeries = latestDate
+    ? premiumSeries.filter((item) => item.date < latestDate)
+    : premiumSeries
 
-  if (Number.isFinite(currentPremium)) {
-    mergedSeries.push({ date: latestDate, premium: currentPremium })
+  if (Number.isFinite(premium)) {
+    mergedSeries.push({ date: latestDate, premium })
   }
 
   const window20 = mergedSeries.slice(-20).map((item) => item.premium)
   const average20 = average(window20)
   const std20 = sampleStd(window20)
   const zScore =
-    Number.isFinite(currentPremium) && Number.isFinite(average20) && std20
-      ? (currentPremium - average20) / std20
+    Number.isFinite(premium) && Number.isFinite(average20) && std20
+      ? (premium - average20) / std20
       : null
-  const direction = currentPremium >= 0 ? 'premium' : 'discount'
+  const direction = premium >= 0 ? 'premium' : 'discount'
   let streak = 0
 
-  for (let index = mergedSeries.length - 1; index >= 0; index -= 1) {
+  for (let index = mergedSeries.length - 1; Number.isFinite(premium) && index >= 0; index -= 1) {
     const itemDirection = mergedSeries[index].premium >= 0 ? 'premium' : 'discount'
     if (itemDirection !== direction) break
     streak += 1
@@ -231,20 +236,20 @@ function buildPremiumTemperature({ etfKlines, navSeries, price, nav }) {
   // 会让 NaN/Infinity 漏到阈值比较和 score 惩罚里污染输出；合法数值 0 仍代表"恰好处于均值"。
   const safeZScore = Number.isFinite(zScore) ? zScore : 0
   const status =
-    !Number.isFinite(currentPremium)
-      ? '样本不足'
-      : currentPremium > PREMIUM_TEMP.hotPremium || safeZScore > PREMIUM_TEMP.hotZ
+    !Number.isFinite(premium)
+      ? hasDatedQuote ? '缺少同日价格或净值' : '样本不足'
+      : premium > PREMIUM_TEMP.hotPremium || safeZScore > PREMIUM_TEMP.hotZ
         ? '溢价偏热'
-        : currentPremium < -PREMIUM_TEMP.hotPremium || safeZScore < -PREMIUM_TEMP.hotZ
+        : premium < -PREMIUM_TEMP.hotPremium || safeZScore < -PREMIUM_TEMP.hotZ
           ? '折价偏深'
           : '贴近净值'
   // currentPremium 缺失（null/NaN/Infinity）时 score=null，避免 `?? 0` 把"无数据"伪装成"零偏离=满分"，
   // 进而拉高 finiteAverage 计算的整体 tradingQuality.score；合法数值 0 仍按"贴近净值"打高分。
-  const score = Number.isFinite(currentPremium)
+  const score = Number.isFinite(premium)
     ? Math.round(
         clamp(
           PREMIUM_TEMP.scoreBase -
-            Math.abs(currentPremium) * PREMIUM_TEMP.premiumPenalty -
+            Math.abs(premium) * PREMIUM_TEMP.premiumPenalty -
             Math.abs(safeZScore) * PREMIUM_TEMP.zPenalty,
           0,
           100,
@@ -254,13 +259,13 @@ function buildPremiumTemperature({ etfKlines, navSeries, price, nav }) {
 
   return {
     status,
-    tone: status === '溢价偏热' ? 'warning' : status === '折价偏深' ? 'opportunity' : 'positive',
+    tone: score === null ? 'neutral' : status === '溢价偏热' ? 'warning' : status === '折价偏深' ? 'opportunity' : 'positive',
     score,
-    currentPremium,
+    currentPremium: premium,
     average20,
     zScore,
     streak,
-    streakLabel: `${streak}日${direction === 'premium' ? '溢价' : '折价'}`,
+    streakLabel: Number.isFinite(premium) ? `${streak}日${direction === 'premium' ? '溢价' : '折价'}` : '暂无',
     sampleSize: mergedSeries.length,
   }
 }
@@ -331,10 +336,12 @@ export function buildTradingQualityProfile({
   navSeries,
   price,
   nav,
+  quoteDate,
+  currentPremium,
   quote,
 }) {
   const tracking = buildTrackingQuality({ etfKlines, benchmarkKlines, navSeries })
-  const premium = buildPremiumTemperature({ etfKlines, navSeries, price, nav })
+  const premium = buildPremiumTemperature({ etfKlines, navSeries, price, nav, quoteDate, currentPremium })
   const liquidity = buildLiquidityTemperature({ etfKlines, quote })
   const score = Math.round(finiteAverage([tracking.score, premium.score, liquidity.score]))
   let action = '交易质量正常'

@@ -156,9 +156,10 @@ function displayWidth(str) {
 }
 
 function renderText(freshness, rows, marketStatus) {
+  const coverage = freshness.coverageScore === null ? '暂无' : `${freshness.coverageScore}%`
   const header = [
     `${ANSI.bold}ETF 512400 数据源健康${ANSI.reset}`,
-    `总览：${freshness.summary}（覆盖率 ${freshness.coverageScore}%）`,
+    `总览：${freshness.summary}（覆盖率 ${coverage}）`,
     `行情：${marketStatus}`,
   ].join('\n')
 
@@ -225,11 +226,12 @@ function escapePipe(value) {
 }
 
 function renderMarkdown(freshness, rows, marketStatus) {
+  const coverage = freshness.coverageScore === null ? '暂无' : `${freshness.coverageScore}%`
   const headerLines = [
     `# ETF 512400 数据源健康`,
     '',
     `- 总览：${freshness.summary}`,
-    `- 覆盖率：${freshness.coverageScore}%`,
+    `- 覆盖率：${coverage}`,
     `- 行情：${marketStatus}`,
     `- 标签：${freshness.stalenessBadge}`,
     '',

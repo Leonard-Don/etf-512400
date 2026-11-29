@@ -30,6 +30,20 @@ const veryRiskyFactors = [
   { trend: 60, risk: 50, weight: 25 },
 ]
 
+test('缺少同日净值时估值退出信号评分，其他分量仍可使用', () => {
+  const result = buildSignalEngine({
+    premium: null,
+    dailyChange: 0,
+    riskBudget: 48,
+    factorBaskets: healthyFactors,
+    trendProfile: trendProfile(),
+    quote: { amountCny: 800_000_000 },
+  })
+  assert.ok(Number.isFinite(result.score))
+  assert.ok(!result.breakdown.some((entry) => entry.label === '估值'))
+  assert.ok(result.reasons.some((reason) => reason.includes('估值暂不参与信号')))
+})
+
 test('健康输入下不触发否决，给出非零仓位', () => {
   const result = buildSignalEngine({
     premium: 0.001,

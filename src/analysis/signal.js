@@ -40,7 +40,9 @@ export function buildSignalEngine({
     0,
     100,
   )
-  const valuationScore = clamp(VALUATION_BASE - premium * VALUATION_SLOPE, 0, 100)
+  const valuationScore = Number.isFinite(premium)
+    ? clamp(VALUATION_BASE - premium * VALUATION_SLOPE, 0, 100)
+    : null
   const liquidityScore = quote?.amountCny
     ? clamp(
         LIQUIDITY_BASE + Math.log10(Math.max(quote.amountCny, 1) / 100000000) * LIQUIDITY_SLOPE,
@@ -61,15 +63,17 @@ export function buildSignalEngine({
       ? clamp((trendProfile.volatility - VOL_THRESHOLD) * VOL_PENALTY_SLOPE, 0, VOL_PENALTY_CAP)
       : 0)
 
+  const coreScore =
+    momentumScore * COMPONENT_WEIGHTS.momentum +
+    factorScore * COMPONENT_WEIGHTS.factor +
+    liquidityScore * COMPONENT_WEIGHTS.liquidity +
+    riskBudget * COMPONENT_WEIGHTS.riskBudget
+  const weightedScore = valuationScore === null
+    ? coreScore / (1 - COMPONENT_WEIGHTS.valuation)
+    : coreScore + valuationScore * COMPONENT_WEIGHTS.valuation
   let score = Math.round(
     clamp(
-      momentumScore * COMPONENT_WEIGHTS.momentum +
-        factorScore * COMPONENT_WEIGHTS.factor +
-        valuationScore * COMPONENT_WEIGHTS.valuation +
-        liquidityScore * COMPONENT_WEIGHTS.liquidity +
-        riskBudget * COMPONENT_WEIGHTS.riskBudget +
-        drawdownBonus -
-        riskPenalty,
+      weightedScore + drawdownBonus - riskPenalty,
       0,
       100,
     ),
@@ -102,7 +106,7 @@ export function buildSignalEngine({
   }
 
   if (
-    premium > VETO.premium ||
+    (Number.isFinite(premium) && premium > VETO.premium) ||
     dailyChange > VETO.dailyChange ||
     factorProfile.highRiskFactors >= VETO.highRiskFactors
   ) {
@@ -131,7 +135,9 @@ export function buildSignalEngine({
   const reasons = [
     `趋势状态：${trendProfile.state}，20日${formatSignedPercent(trendProfile.return20, 1)}，60日${formatSignedPercent(trendProfile.return60, 1)}`,
     `因子状态：${factorProfile.positiveFactors}个因子向上，${factorProfile.highRiskFactors}个因子处于高风险`,
-    `折溢价：${formatSignedPercent(premium, 2)}，成交额${formatCnyAmount(quote?.amountCny)}`,
+    valuationScore === null
+      ? `折溢价：缺少同日价格或净值，估值暂不参与信号。成交额${formatCnyAmount(quote?.amountCny)}`
+      : `折溢价：${formatSignedPercent(premium, 2)}，成交额${formatCnyAmount(quote?.amountCny)}`,
   ]
 
   const invalidationRules = [
@@ -150,7 +156,7 @@ export function buildSignalEngine({
     breakdown: [
       { label: '趋势', value: Math.round(momentumScore) },
       { label: '因子', value: Math.round(factorScore) },
-      { label: '估值', value: Math.round(valuationScore) },
+      ...(valuationScore === null ? [] : [{ label: '估值', value: Math.round(valuationScore) }]),
       { label: '流动性', value: Math.round(liquidityScore) },
     ],
     reasons,

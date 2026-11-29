@@ -16,9 +16,11 @@ export function useRealtimeQuote(endpoints) {
   useEffect(() => {
     let cancelled = false
     let timer = null
+    let inFlight = null
 
     async function fetchEndpoint(endpoint) {
       const controller = new AbortController()
+      inFlight = controller
       const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS)
 
       try {
@@ -29,10 +31,12 @@ export function useRealtimeQuote(endpoints) {
         if (!response.ok) {
           throw new Error(`${endpoint.label}请求失败 ${response.status}`)
         }
+        const body = await response.text()
+        controller.signal.throwIfAborted()
         const fetchedAt = new Date()
         return {
           quote: {
-            ...endpoint.parse(await response.text(), fetchedAt),
+            ...endpoint.parse(body, fetchedAt),
             runtimeSource: endpoint.id,
             runtimeSourceLabel: endpoint.label,
           },
@@ -40,6 +44,7 @@ export function useRealtimeQuote(endpoints) {
         }
       } finally {
         clearTimeout(timeout)
+        inFlight = null
       }
     }
 
@@ -55,6 +60,7 @@ export function useRealtimeQuote(endpoints) {
         let lastError = null
 
         for (const endpoint of endpoints) {
+          if (cancelled) return
           try {
             result = await fetchEndpoint(endpoint)
             break
@@ -94,6 +100,7 @@ export function useRealtimeQuote(endpoints) {
     return () => {
       cancelled = true
       clearTimeout(timer)
+      inFlight?.abort()
     }
   }, [endpoints])
 

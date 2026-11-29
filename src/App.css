@@ -1916,6 +1916,21 @@ th {
   font-weight: 800;
 }
 
+.table-sort {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 4px 0;
+}
+
+.table-sort:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 td:nth-child(4) {
   color: #111816;
   font-weight: 800;
