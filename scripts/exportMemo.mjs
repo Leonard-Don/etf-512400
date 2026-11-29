@@ -6,7 +6,7 @@ import { buildSignalEngine } from '../src/analysis/signal.js'
 import { buildStrategyOptimizer } from '../src/analysis/optimizer.js'
 import { buildTradingQualityProfile } from '../src/analysis/tradingQuality.js'
 import { buildTrendProfile } from '../src/analysis/trend.js'
-import { calculateDailyChange, calculatePremium } from '../src/analysis/fundamentals.js'
+import { calculateDailyChange, calculateDatedPremium } from '../src/analysis/fundamentals.js'
 import { composePrimaryDecision } from '../src/analysis/decision.js'
 import { composeResearchMemo } from '../src/analysis/researchMemo.js'
 import { normalizeHistoryArchive } from '../src/analysis/historyArchive.js'
@@ -263,7 +263,9 @@ async function buildLiveMemo() {
   const snapshot = JSON.parse(await readFile(LIVE_SNAPSHOT_URL, 'utf8'))
   const factorBaskets = buildFactorBaskets()
   const trendProfile = buildTrendProfile(snapshot.etfKlines)
-  const premium = calculatePremium(snapshot.quote.price, snapshot.nav.unit)
+  const premium = calculateDatedPremium(
+    snapshot.quote.price, snapshot.quote.tradeDate, snapshot.nav.unit, snapshot.nav.date,
+  )
   const dailyChange = calculateDailyChange(snapshot.quote.price, snapshot.quote.previousClose)
   const signal = buildSignalEngine({
     premium,
@@ -281,8 +283,8 @@ async function buildLiveMemo() {
     etfKlines: snapshot.etfKlines,
     benchmarkKlines: snapshot.benchmarkKlines,
     navSeries: snapshot.navTrend,
-    price: snapshot.quote.price,
-    nav: snapshot.nav.unit,
+    quoteDate: snapshot.quote.tradeDate ?? null,
+    currentPremium: premium,
     quote: snapshot.quote,
   })
   const primaryDecision = composePrimaryDecision({

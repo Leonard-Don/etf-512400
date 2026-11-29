@@ -160,7 +160,7 @@ test('describeMarketStatus 区分今日待确认与上一交易日', () => {
   )
   assert.equal(
     describeMarketStatus({ quoteTradeDate: '2026-05-05', now: MAY_6_SHANGHAI }),
-    '行情停留在上一交易日',
+    '行情停留在上一交易日 · 2026-05-05',
   )
 })
 
@@ -176,6 +176,7 @@ test('buildDataFreshness 在数据齐备时返回 fresh 并附快照时间', () 
     snapshotGeneratedAt: '2026-05-06T03:00:00.000Z',
     quoteTradeDate: '2026-05-06',
     navDate: '2026-05-06',
+    sourceHealth: [{ id: 'quote', ok: true }],
     now: MAY_6_SHANGHAI,
   })
   assert.equal(result.status, 'fresh')
@@ -313,7 +314,7 @@ test('buildProviderFreshnessRegistry 汇总核心/辅助/缓存/失败源 drilld
   assert.equal(result.cacheProviderCount, 1)
   assert.equal(result.failedProviderCount, 1)
   assert.equal(result.providers[0].roleLabel, '核心源')
-  assert.equal(result.providers[0].statusText, '运行时实时')
+  assert.equal(result.providers[0].statusText, '运行时获取')
   assert.equal(result.providers[1].statusText, '缓存兜底')
   assert.ok(result.actionItems.some((item) => item.includes('缓存只作旁证')))
 })
@@ -333,6 +334,18 @@ test('buildDataFreshness 把周五数据在周一视作上一交易日而非 sta
 test('describeMarketStatus 把周五数据在周一视作上一交易日', () => {
   assert.equal(
     describeMarketStatus({ quoteTradeDate: '2026-05-08', now: MAY_11_MON_SHANGHAI }),
-    '行情停留在上一交易日',
+    '行情停留在上一交易日 · 2026-05-08',
   )
+})
+
+test('周六显示周五行情日期，空数据源不显示满覆盖或新鲜', () => {
+  assert.equal(describeMarketStatus({
+    quoteTradeDate: '2026-05-08',
+    now: new Date('2026-05-09T05:00:00Z'),
+  }), '行情停留在上一交易日 · 2026-05-08')
+
+  const result = buildDataFreshness({ now: MAY_6_SHANGHAI })
+  assert.equal(result.status, 'missing')
+  assert.equal(result.stalenessBadge, '无数据')
+  assert.equal(result.coverageScore, null)
 })

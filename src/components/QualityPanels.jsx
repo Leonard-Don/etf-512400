@@ -141,7 +141,7 @@ function formatTrackingMeterDetail(tracking) {
 }
 
 function formatPremiumMeterDetail(premium) {
-  if (premium.status === '样本不足') return `样本 ${premium.sampleSize} 日`
+  if (premium.score === null) return `历史样本 ${premium.sampleSize} 日`
   return `当前 ${formatSignedPercent(premium.currentPremium, 2)} · ${formatZScore(premium.zScore)}`
 }
 

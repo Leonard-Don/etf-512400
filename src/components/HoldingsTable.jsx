@@ -41,12 +41,13 @@ export function HoldingsTable({ holdings }) {
               return (
                 <th
                   key={column.key}
-                  onClick={() => onSort(column.key)}
-                  style={{ cursor: 'pointer', userSelect: 'none' }}
-                  aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  scope="col"
+                  aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}
                 >
-                  {column.label}
-                  {arrow}
+                  <button className="table-sort" type="button" onClick={() => onSort(column.key)}>
+                    {column.label}
+                    {arrow && <span aria-hidden="true">{arrow}</span>}
+                  </button>
                 </th>
               )
             })}

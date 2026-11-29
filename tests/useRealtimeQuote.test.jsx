@@ -201,6 +201,7 @@ describe('useRealtimeQuote', () => {
 
     expect(hook.state().status).toBe('loading')
     hook.unmount()
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
 
     // fetch 在卸载之后才 resolve —— cancelled flag 必须挡住 setState 和重排轮询。
     inFlight.resolve(okResponse('LATE'))
@@ -234,6 +235,23 @@ describe('useRealtimeQuote', () => {
     expect(s.status).toBe('success')
     expect(s.quote.runtimeSource).toBe('backup')
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    hook.unmount()
+  })
+
+  test('keeps the last successful quote and fetch time when polling fails', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse('FIRST'))
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    const hook = mountHook([endpoint('quote')])
+    await settle()
+    const lastUpdated = hook.state().lastUpdated
+
+    await advance(REFRESH_MS)
+
+    expect(hook.state()).toMatchObject({
+      status: 'error',
+      quote: { priceText: 'FIRST' },
+      lastUpdated,
+    })
     hook.unmount()
   })
 })

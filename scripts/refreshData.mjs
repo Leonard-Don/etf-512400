@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { calculateDatedPremium } from '../src/analysis/fundamentals.js'
 import {
   parseRealtimeKline,
   parseRealtimeTencent,
@@ -655,8 +656,9 @@ function riskScoreFromVolatility(volatility) {
 }
 
 function buildHistoryPoint(snapshot) {
-  const premium =
-    snapshot.quote?.price && snapshot.nav?.unit ? snapshot.quote.price / snapshot.nav.unit - 1 : null
+  const premium = calculateDatedPremium(
+    snapshot.quote?.price, snapshot.quote?.tradeDate, snapshot.nav?.unit, snapshot.nav?.date,
+  )
 
   return {
     generatedAt: snapshot.meta.generatedAt,
@@ -664,6 +666,7 @@ function buildHistoryPoint(snapshot) {
     tradeTime: snapshot.quote?.tradeTime ?? null,
     price: snapshot.quote?.price ?? null,
     nav: snapshot.nav?.unit ?? null,
+    navDate: snapshot.nav?.date ?? null,
     premium,
     changePercent: snapshot.quote?.changePercent ?? null,
     amountCny: snapshot.quote?.amountCny ?? null,

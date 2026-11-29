@@ -11,6 +11,7 @@ const SAMPLE_RECORD = {
   tradeTime: '2026-04-30 16:11:58',
   price: 2.119,
   nav: 2.117,
+  navDate: '2026-04-30',
   premium: 0.0009447331128957792,
   changePercent: -0.0098,
   amountCny: 807395293,
@@ -62,7 +63,7 @@ test('normalizeHistorySnapshot 高风险驱动 ≥3 时压成风险降档与低�
 test('normalizeHistorySnapshot 折溢价超阈值触发禁止追高', () => {
   const entry = normalizeHistorySnapshot({
     ...SAMPLE_RECORD,
-    premium: 0.012,
+    price: 2.15,
     drivers: [
       { key: 'gold', ok: true, trendScore: 80, riskScore: 50 },
       { key: 'copper', ok: true, trendScore: 70, riskScore: 40 },
@@ -71,6 +72,18 @@ test('normalizeHistorySnapshot 折溢价超阈值触发禁止追高', () => {
   assert.equal(entry.decision.action, '禁止追高')
   assert.equal(entry.decision.tone, 'warning')
   assert.equal(entry.exposure, 0.05)
+})
+
+test('历史快照的净值日期不匹配或缺失时忽略归档的折溢价', () => {
+  for (const navDate of ['2026-04-29', undefined]) {
+    const entry = normalizeHistorySnapshot({
+      ...SAMPLE_RECORD,
+      navDate,
+      premium: 0.012,
+    })
+    assert.equal(entry.premium, null)
+    assert.equal(entry.decision.action, '风险降档')
+  }
 })
 
 test('normalizeHistorySnapshot 低风险且趋势好时给出加仓', () => {

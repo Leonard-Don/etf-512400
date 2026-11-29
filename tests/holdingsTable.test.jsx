@@ -29,7 +29,7 @@ describe('HoldingsTable', () => {
   test('点击当前排序列翻转方向', () => {
     const { container, unmount } = render(<HoldingsTable holdings={holdings} />)
     act(() => {
-      header(container, '权重').click()
+      header(container, '权重').querySelector('button').click()
     })
     expect(codeOrder(container)).toEqual(['A', 'C', 'B'])
     expect(header(container, '权重').getAttribute('aria-sort')).toBe('ascending')
@@ -39,10 +39,10 @@ describe('HoldingsTable', () => {
   test('点击其它列切换排序列，aria-sort 随之转移', () => {
     const { container, unmount } = render(<HoldingsTable holdings={holdings} />)
     act(() => {
-      header(container, '信号').click()
+      header(container, '信号').querySelector('button').click()
     })
     expect(header(container, '信号').getAttribute('aria-sort')).toBe('ascending')
-    expect(header(container, '权重').getAttribute('aria-sort')).toBe('none')
+    expect(header(container, '权重').hasAttribute('aria-sort')).toBe(false)
     unmount()
   })
 })
